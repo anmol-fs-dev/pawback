@@ -1,0 +1,27 @@
+[project]
+name = "pawback-backend"
+version = "0.1.0"
+description = "Pawback Pet QR Recovery Platform - FastAPI Backend"
+requires-python = ">=3.12"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-v --tb=short"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.ruff.lint.flake8-bugbear]
+extend-immutable-calls = [
+    "fastapi.Depends",
+    "fastapi.File",
+    "fastapi.Query",
+    "fastapi.Header",
+    "fastapi.Cookie",
+    "app.core.deps.require_roles",
+]
