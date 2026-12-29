@@ -62,7 +62,16 @@ export const profileUpdateSchema = z.object({
   full_name: z.string().trim().min(2, 'Full name must be at least 2 characters.').max(120),
   email: z.string().trim().email('Enter a valid email address.'),
   phone: phoneSchema,
+  city: z.string().trim().max(100).optional(),
+  state: z.string().trim().max(100).optional(),
+  preferred_language: z.enum(['en', 'hi', 'mr', 'gu', 'bn', 'ta', 'te', 'kn', 'ml', 'pa', 'other']),
   preferred_contact_method: z.enum(['EMAIL', 'PHONE', 'WHATSAPP']),
+  notify_health_reminders: z.boolean(),
+  notify_recovery_alerts: z.boolean(),
+  marketing_opt_in: z.boolean(),
+  emergency_contact_method: z
+    .enum(['PHONE_CALL', 'WHATSAPP', 'SMS', 'EMAIL', 'ANY', ''])
+    .optional(),
 })
 
 export type ProfileUpdateFormValues = z.infer<typeof profileUpdateSchema>

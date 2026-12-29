@@ -5,6 +5,10 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { Alert, Badge, Button, Card, Input, Label } from '@/components/ui'
 import { authApi } from '@/features/auth/authApi'
 import { useAuth } from '@/features/auth/AuthContext'
+import {
+  EMERGENCY_CONTACT_METHOD_OPTIONS,
+  LANGUAGE_OPTIONS,
+} from '@/features/pets/petProfileOptions'
 import { profileUpdateSchema, type ProfileUpdateFormValues } from '@/lib/validation'
 import { ApiError } from '@/types/auth'
 
@@ -27,7 +31,14 @@ export function ProfileSettingsPage() {
       full_name: user?.full_name ?? '',
       email: user?.email ?? '',
       phone: user?.phone ?? '',
+      city: user?.city ?? '',
+      state: user?.state ?? '',
+      preferred_language: user?.preferred_language ?? 'en',
       preferred_contact_method: user?.preferred_contact_method ?? 'EMAIL',
+      notify_health_reminders: user?.notify_health_reminders ?? true,
+      notify_recovery_alerts: user?.notify_recovery_alerts ?? true,
+      marketing_opt_in: user?.marketing_opt_in ?? false,
+      emergency_contact_method: user?.emergency_contact_method ?? '',
     },
   })
 
@@ -37,7 +48,14 @@ export function ProfileSettingsPage() {
         full_name: user.full_name,
         email: user.email,
         phone: user.phone,
+        city: user.city ?? '',
+        state: user.state ?? '',
+        preferred_language: user.preferred_language ?? 'en',
         preferred_contact_method: user.preferred_contact_method,
+        notify_health_reminders: user.notify_health_reminders ?? true,
+        notify_recovery_alerts: user.notify_recovery_alerts ?? true,
+        marketing_opt_in: user.marketing_opt_in ?? false,
+        emergency_contact_method: user.emergency_contact_method ?? '',
       })
     }
   }, [user, reset])
@@ -46,7 +64,19 @@ export function ProfileSettingsPage() {
     setSuccessMsg(null)
     setErrorMsg(null)
     try {
-      const updated = await authApi.updateProfile(values)
+      const updated = await authApi.updateProfile({
+        full_name: values.full_name,
+        email: values.email,
+        phone: values.phone,
+        city: values.city?.trim() || null,
+        state: values.state?.trim() || null,
+        preferred_language: values.preferred_language,
+        preferred_contact_method: values.preferred_contact_method,
+        notify_health_reminders: values.notify_health_reminders,
+        notify_recovery_alerts: values.notify_recovery_alerts,
+        marketing_opt_in: values.marketing_opt_in,
+        emergency_contact_method: values.emergency_contact_method || null,
+      })
       setUser(updated)
       setSuccessMsg(
         'Profile updated. Changing your email or phone resets verification for that contact detail.',
@@ -74,7 +104,7 @@ export function ProfileSettingsPage() {
       <div>
         <h1 className="text-2xl font-extrabold text-[#171717]">Profile Settings</h1>
         <p className="mt-1 text-sm text-[#524E45]">
-          Keep your contact information accurate so finders and platform alerts reach you quickly.
+          Keep your contact, location, language, and notification preferences up to date.
         </p>
       </div>
 
@@ -84,8 +114,9 @@ export function ProfileSettingsPage() {
             Email: {user?.email_verified ? 'Verified' : 'Unverified'}
           </Badge>
           <Badge variant={user?.phone_verified ? 'success' : 'neutral'}>
-            Phone: {user?.phone_verified ? 'Verified' : 'Pending SMS provider'}
+            Mobile: {user?.phone_verified ? 'Verified' : 'Pending SMS provider'}
           </Badge>
+          <Badge variant="default">Registered pets: {user?.pet_count ?? 0}</Badge>
         </div>
 
         {successMsg && (
@@ -101,7 +132,7 @@ export function ProfileSettingsPage() {
 
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
           <div className="space-y-1.5">
-            <Label htmlFor="prof-name">Full name</Label>
+            <Label htmlFor="prof-name">Preferred / full name</Label>
             <Input
               id="prof-name"
               hasError={Boolean(errors.full_name)}
@@ -138,19 +169,98 @@ export function ProfileSettingsPage() {
                 <p className="text-xs font-medium text-[#C91C18]">{errors.phone.message}</p>
               )}
             </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="prof-city">City (for local vet discovery)</Label>
+              <Input id="prof-city" placeholder="e.g. Indore" {...register('city')} />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="prof-state">State</Label>
+              <Input id="prof-state" placeholder="e.g. Madhya Pradesh" {...register('state')} />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="prof-lang">Preferred language</Label>
+              <select
+                id="prof-lang"
+                className="flex h-11 w-full rounded-xl border border-[#171717/40] bg-white px-3.5 text-sm text-[#171717]"
+                {...register('preferred_language')}
+              >
+                {LANGUAGE_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="prof-contact">Preferred communication method</Label>
+              <select
+                id="prof-contact"
+                className="flex h-11 w-full rounded-xl border border-[#171717/40] bg-white px-3.5 text-sm text-[#171717]"
+                {...register('preferred_contact_method')}
+              >
+                <option value="EMAIL">Email</option>
+                <option value="PHONE">Phone call</option>
+                <option value="WHATSAPP">WhatsApp</option>
+              </select>
+            </div>
           </div>
 
           <div className="space-y-1.5">
-            <Label htmlFor="prof-contact">Preferred communication method</Label>
+            <Label htmlFor="prof-emerg-method">
+              Preferred emergency contact method (separate from emergency contacts)
+            </Label>
             <select
-              id="prof-contact"
+              id="prof-emerg-method"
               className="flex h-11 w-full rounded-xl border border-[#171717/40] bg-white px-3.5 text-sm text-[#171717]"
-              {...register('preferred_contact_method')}
+              {...register('emergency_contact_method')}
             >
-              <option value="EMAIL">Email</option>
-              <option value="PHONE">Phone call</option>
-              <option value="WHATSAPP">WhatsApp</option>
+              <option value="">Not specified</option>
+              {EMERGENCY_CONTACT_METHOD_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
             </select>
+          </div>
+
+          <div className="space-y-2.5 rounded-xl border border-[#171717]/15 bg-[#F3EBD8]/60 p-4 text-sm">
+            <p className="text-xs font-extrabold uppercase tracking-wider text-[#164E41]">
+              Service Notification Preferences
+            </p>
+            <label className="flex items-center gap-2.5 cursor-pointer">
+              <input
+                type="checkbox"
+                className="h-4 w-4 rounded accent-[#164E41]"
+                {...register('notify_health_reminders')}
+              />
+              Health, vaccination, and deworming reminders
+            </label>
+            <label className="flex items-center gap-2.5 cursor-pointer">
+              <input
+                type="checkbox"
+                className="h-4 w-4 rounded accent-[#164E41]"
+                {...register('notify_recovery_alerts')}
+              />
+              QR scan and lost-pet recovery alerts
+            </label>
+          </div>
+
+          <div className="space-y-2 rounded-xl border border-[#171717]/15 bg-[#FFFDF7] p-4 text-sm">
+            <p className="text-xs font-extrabold uppercase tracking-wider text-[#524E45]">
+              Marketing Communications Consent (Separate)
+            </p>
+            <label className="flex items-center gap-2.5 text-[#524E45] cursor-pointer">
+              <input
+                type="checkbox"
+                className="h-4 w-4 rounded accent-[#164E41]"
+                {...register('marketing_opt_in')}
+              />
+              I agree to receive optional Pawback product updates, tips, and offers.
+            </label>
           </div>
 
           <div className="pt-2">

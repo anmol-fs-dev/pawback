@@ -2,7 +2,7 @@ from datetime import datetime
 from enum import StrEnum
 from uuid import UUID
 
-from sqlalchemy import Boolean, DateTime, Enum, ForeignKey, Index, Integer, String, Text
+from sqlalchemy import Boolean, CheckConstraint, DateTime, Enum, ForeignKey, Index, Integer, String, Text
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -21,8 +21,28 @@ class PreferredContactMethod(StrEnum):
     WHATSAPP = "WHATSAPP"
 
 
+class EmergencyContactMethod(StrEnum):
+    PHONE_CALL = "PHONE_CALL"
+    WHATSAPP = "WHATSAPP"
+    SMS = "SMS"
+    EMAIL = "EMAIL"
+    ANY = "ANY"
+
+
 class User(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "users"
+    __table_args__ = (
+        CheckConstraint(
+            "preferred_language IN ('en', 'hi', 'mr', 'gu', 'bn', 'ta', 'te', 'kn', 'ml', 'pa', "
+            "'other')",
+            name="ck_users_preferred_language",
+        ),
+        CheckConstraint(
+            "emergency_contact_method IS NULL OR "
+            "emergency_contact_method IN ('PHONE_CALL', 'WHATSAPP', 'SMS', 'EMAIL', 'ANY')",
+            name="ck_users_emergency_contact_method",
+        ),
+    )
 
     full_name: Mapped[str] = mapped_column(String(120), nullable=False)
     email: Mapped[str] = mapped_column(String(255), nullable=False, unique=True, index=True)
@@ -39,11 +59,22 @@ class User(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
 
     profile_photo_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    city: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    state: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    preferred_language: Mapped[str] = mapped_column(String(12), nullable=False, default="en")
     preferred_contact_method: Mapped[PreferredContactMethod] = mapped_column(
         Enum(PreferredContactMethod, name="preferred_contact_method", native_enum=True),
         nullable=False,
         default=PreferredContactMethod.EMAIL,
     )
+    # Notification preferences are strictly separated from marketing consent.
+    notify_health_reminders: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    notify_recovery_alerts: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    marketing_opt_in: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    marketing_opt_in_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    emergency_contact_method: Mapped[str | None] = mapped_column(String(20), nullable=True)
 
     terms_accepted_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True

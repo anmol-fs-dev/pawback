@@ -19,6 +19,7 @@ from app.schemas.pet import (
     PetSummary,
     PetUpdate,
 )
+from app.services.pet_identity_service import resolve_pet_access
 from app.services.pet_service import PetService
 
 router = APIRouter(prefix="/pets", tags=["Pets"])
@@ -64,7 +65,23 @@ def get_pet(
     db: Session = Depends(get_db),
 ) -> PetRead:
     pet = PetService(db).get_pet(pet_id, current_user)
-    return PetRead.model_validate(pet)
+    read = PetRead.model_validate(pet)
+    access = resolve_pet_access(db, pet, current_user)
+    # Redact legacy flat private health fields if caller lacks can_view_health OR
+    # ownership transferred without include_health_history consent (non-destructive).
+    hide_health = (
+        access is None
+        or not access.can_view_health
+        or pet.health_history_restricted_before is not None
+    )
+    if hide_health:
+        read.medical_notes = None
+        read.allergies = None
+        read.medication = None
+        read.dietary_restrictions = None
+        read.dietary_restrictions_notes = None
+        read.behaviour_notes = None
+    return read
 
 
 @router.put("/{pet_id}", response_model=PetRead, summary="Update a pet profile")

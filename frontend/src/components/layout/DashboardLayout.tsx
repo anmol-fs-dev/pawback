@@ -1,5 +1,6 @@
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
 import {
+  HeartPulse,
   LayoutDashboard,
   LogOut,
   PawPrint,
@@ -18,6 +19,7 @@ import { cn } from '@/lib/utils'
 const navItems = [
   { to: '/dashboard', label: 'Overview', icon: LayoutDashboard, end: true },
   { to: '/dashboard/pets', label: 'My Pets', icon: PawPrint, end: false },
+  { to: '/dashboard/health', label: 'Health Records', icon: HeartPulse, end: false },
   { to: '/dashboard/tags', label: 'My Pawback Tags', icon: QrCode, end: false },
   { to: '/products', label: 'Design Studio', icon: Sparkles, end: false },
   { to: '/cart', label: 'Cart', icon: ShoppingCart, end: false },

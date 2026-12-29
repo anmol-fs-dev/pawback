@@ -1,11 +1,14 @@
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from uuid import UUID
 
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.exceptions import ForbiddenError, NotFoundError
-from app.models.pet import EmergencyContact, Pet, PetSpecies, PetStatus
+from app.models.health import HealthRecordSource, HealthVerificationStatus
+from app.models.medical import MedicalEvent, MedicalEventCategory
+from app.models.pet import EmergencyContact, MicrochipStatus, Pet, PetSpecies, PetStatus
+from app.models.pet_identity import PetIdentityEventType
 from app.models.user import User, UserRole
 from app.repositories.pet_repo import EmergencyContactRepository, PetRepository
 from app.repositories.qr_repo import QRTagRepository
@@ -17,6 +20,11 @@ from app.schemas.pet import (
     PetCreate,
     PetSummary,
     PetUpdate,
+)
+from app.services.pet_identity_service import (
+    authorize_pet_access,
+    generate_unique_pet_code,
+    record_identity_event,
 )
 from app.services.storage_service import (
     StorageProvider,
@@ -47,19 +55,69 @@ class PetService:
         actor: User,
         *,
         allow_support_read: bool = False,
+        require_edit: bool = False,
     ) -> Pet:
-        pet = self.pets.get_by_id(pet_id)
-        if pet is None:
-            raise NotFoundError("Pet profile not found.", code="PET_NOT_FOUND")
-        if pet.owner_id == actor.id or actor.role == UserRole.ADMIN:
-            return pet
-        if allow_support_read and actor.role == UserRole.SUPPORT:
-            return pet
-        raise ForbiddenError("You do not have permission to access this pet profile.")
+        permission = "edit_profile" if require_edit else "view_profile"
+        pet, _ = authorize_pet_access(self.db, pet_id, actor, permission=permission)
+        if require_edit and actor.role == UserRole.SUPPORT:
+            raise ForbiddenError("Support users have read-only access to pets.")
+        loaded = self.pets.get_by_id(pet.id)
+        assert loaded is not None
+        return loaded
 
     def create_pet(self, owner: User, payload: PetCreate) -> Pet:
-        pet = Pet(owner_id=owner.id, status=PetStatus.ACTIVE, **payload.model_dump())
+        pet_code = generate_unique_pet_code(self.db)
+        data = payload.model_dump(exclude={"known_allergies", "medical_conditions"})
+        if data.get("microchip_status") is not None:
+            data["microchip_status"] = data["microchip_status"].value
+        if data.get("microchip_number") and not data.get("microchip_status"):
+            data["microchip_status"] = MicrochipStatus.YES.value
+        if payload.known_allergies and not data.get("allergies"):
+            data["allergies"] = ", ".join(payload.known_allergies)
+
+        pet = Pet(
+            pet_code=pet_code,
+            owner_id=owner.id,
+            status=PetStatus.ACTIVE,
+            **data,
+        )
         self.pets.create(pet)
+        self.db.flush()
+
+        # Persist multi-entry allergies & conditions as structured owner-reported medical events.
+        today = date.today()
+        for title in payload.known_allergies or []:
+            self.db.add(
+                MedicalEvent(
+                    pet_id=pet.id,
+                    entered_by_user_id=owner.id,
+                    event_category=MedicalEventCategory.ALLERGY.value,
+                    title=title,
+                    event_date=today,
+                    record_source=HealthRecordSource.OWNER_REPORTED.value,
+                    verification_status=HealthVerificationStatus.UNVERIFIED.value,
+                )
+            )
+        for title in payload.medical_conditions or []:
+            self.db.add(
+                MedicalEvent(
+                    pet_id=pet.id,
+                    entered_by_user_id=owner.id,
+                    event_category=MedicalEventCategory.CONDITION.value,
+                    title=title,
+                    event_date=today,
+                    record_source=HealthRecordSource.OWNER_REPORTED.value,
+                    verification_status=HealthVerificationStatus.UNVERIFIED.value,
+                )
+            )
+
+        record_identity_event(
+            self.db,
+            pet=pet,
+            event_type=PetIdentityEventType.PET_CREATED,
+            actor_user_id=owner.id,
+            details={"pet_name": pet.name, "species": pet.species.value},
+        )
         self.db.commit()
         return self.pets.get_by_id(pet.id)  # type: ignore[return-value]
 
@@ -83,6 +141,7 @@ class PetService:
         return [
             PetSummary(
                 id=pet.id,
+                pet_code=pet.pet_code,
                 owner_id=pet.owner_id,
                 name=pet.name,
                 species=pet.species,
@@ -101,8 +160,20 @@ class PetService:
         return self._get_authorized_pet(pet_id, actor, allow_support_read=True)
 
     def update_pet(self, pet_id: UUID, actor: User, payload: PetUpdate) -> Pet:
-        pet = self._get_authorized_pet(pet_id, actor)
+        pet = self._get_authorized_pet(pet_id, actor, require_edit=True)
         updates = payload.model_dump(exclude_unset=True)
+        if "microchip_status" in updates and updates["microchip_status"] is not None:
+            updates["microchip_status"] = updates["microchip_status"].value
+        if updates.get("weight_value") is not None:
+            if updates.get("weight_unit") is None and pet.weight_unit is None:
+                updates["weight_unit"] = "KG"
+            if updates.get("weight_recorded_at") is None and pet.weight_recorded_at is None:
+                updates["weight_recorded_at"] = date.today()
+        if "weight_value" in updates and updates["weight_value"] is None:
+            updates["weight_unit"] = None
+            updates["weight_recorded_at"] = None
+        if updates.get("microchip_number") and not updates.get("microchip_status") and not pet.microchip_status:
+            updates["microchip_status"] = MicrochipStatus.YES.value
         for field_name, value in updates.items():
             setattr(pet, field_name, value)
         self.db.commit()
@@ -110,10 +181,17 @@ class PetService:
 
     def archive_pet(self, pet_id: UUID, actor: User) -> Pet:
         """Soft-archive pet profile so historical scans/orders remain intact (PRD §7.5)."""
-        pet = self._get_authorized_pet(pet_id, actor)
+        pet, _ = authorize_pet_access(self.db, pet_id, actor, owner_only=True)
         if pet.status != PetStatus.ARCHIVED:
             pet.status = PetStatus.ARCHIVED
             pet.archived_at = datetime.now(UTC)
+            record_identity_event(
+                self.db,
+                pet=pet,
+                event_type=PetIdentityEventType.PET_ARCHIVED,
+                actor_user_id=actor.id,
+                details={"reason": "owner_or_admin_archived"},
+            )
             self.db.commit()
         return self.pets.get_by_id(pet.id)  # type: ignore[return-value]
 

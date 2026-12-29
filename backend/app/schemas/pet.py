@@ -1,10 +1,29 @@
 from datetime import date, datetime
+from decimal import Decimal
+from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.core.security import normalize_phone_e164
-from app.models.pet import PetGender, PetSpecies, PetStatus, SterilisationStatus
+from app.models.pet import MicrochipStatus, PetGender, PetSpecies, PetStatus, SterilisationStatus
+
+WeightUnitLiteral = Literal["KG", "LB"]
+DietaryRestrictionLiteral = Literal[
+    "GRAIN_FREE",
+    "NO_CHICKEN",
+    "NO_BEEF",
+    "NO_DAIRY",
+    "NO_GLUTEN",
+    "NO_SOY",
+    "LOW_FAT",
+    "LOW_PROTEIN",
+    "RENAL_DIET",
+    "DIABETIC_DIET",
+    "HYPOALLERGENIC",
+    "VEGETARIAN",
+    "OTHER",
+]
 
 
 def _strip_optional(value: str | None) -> str | None:
@@ -78,6 +97,9 @@ class PetCreate(BaseModel):
     gender: PetGender | None = None
     date_of_birth: date | None = None
     approximate_age: str | None = Field(default=None, max_length=60)
+    weight_value: Decimal | None = Field(default=None, gt=0, le=500)
+    weight_unit: WeightUnitLiteral | None = None
+    weight_recorded_at: date | None = None
     colour: str | None = Field(default=None, max_length=80)
     identifying_marks: str | None = Field(default=None, max_length=1000)
 
@@ -85,10 +107,16 @@ class PetCreate(BaseModel):
     public_medical_notes: str | None = Field(default=None, max_length=1000)
     allergies: str | None = Field(default=None, max_length=1000)
     medication: str | None = Field(default=None, max_length=1000)
+    dietary_restrictions: list[DietaryRestrictionLiteral] | None = None
+    dietary_restrictions_notes: str | None = Field(default=None, max_length=1000)
+    # Multi-entry onboarding helpers persisted as OWNER_REPORTED / UNVERIFIED medical_events rows
+    known_allergies: list[str] | None = Field(default=None, max_length=20)
+    medical_conditions: list[str] | None = Field(default=None, max_length=20)
     behaviour_notes: str | None = Field(default=None, max_length=2000)
     public_handling_instructions: str | None = Field(default=None, max_length=1000)
     missing_pet_instructions: str | None = Field(default=None, max_length=1000)
 
+    microchip_status: MicrochipStatus | None = None
     microchip_number: str | None = Field(default=None, max_length=80)
     sterilisation_status: SterilisationStatus | None = None
 
@@ -116,6 +144,7 @@ class PetCreate(BaseModel):
         "public_medical_notes",
         "allergies",
         "medication",
+        "dietary_restrictions_notes",
         "behaviour_notes",
         "public_handling_instructions",
         "missing_pet_instructions",
@@ -125,6 +154,27 @@ class PetCreate(BaseModel):
     def clean_optionals(cls, v: str | None) -> str | None:
         return _strip_optional(v)
 
+    @field_validator("known_allergies", "medical_conditions")
+    @classmethod
+    def clean_entry_lists(cls, v: list[str] | None) -> list[str] | None:
+        if v is None:
+            return None
+        cleaned = [item.strip()[:160] for item in v if item and item.strip()]
+        return cleaned or None
+
+    @model_validator(mode="after")
+    def validate_weight_and_age(self) -> "PetCreate":
+        if self.weight_value is not None and self.weight_unit is None:
+            self.weight_unit = "KG"
+        if self.weight_value is not None and self.weight_recorded_at is None:
+            self.weight_recorded_at = date.today()
+        if self.weight_value is None:
+            self.weight_unit = None
+            self.weight_recorded_at = None
+        if self.microchip_number and self.microchip_status is None:
+            self.microchip_status = MicrochipStatus.YES
+        return self
+
 
 class PetUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=100)
@@ -133,6 +183,9 @@ class PetUpdate(BaseModel):
     gender: PetGender | None = None
     date_of_birth: date | None = None
     approximate_age: str | None = Field(default=None, max_length=60)
+    weight_value: Decimal | None = Field(default=None, gt=0, le=500)
+    weight_unit: WeightUnitLiteral | None = None
+    weight_recorded_at: date | None = None
     colour: str | None = Field(default=None, max_length=80)
     identifying_marks: str | None = Field(default=None, max_length=1000)
 
@@ -140,10 +193,13 @@ class PetUpdate(BaseModel):
     public_medical_notes: str | None = Field(default=None, max_length=1000)
     allergies: str | None = Field(default=None, max_length=1000)
     medication: str | None = Field(default=None, max_length=1000)
+    dietary_restrictions: list[DietaryRestrictionLiteral] | None = None
+    dietary_restrictions_notes: str | None = Field(default=None, max_length=1000)
     behaviour_notes: str | None = Field(default=None, max_length=2000)
     public_handling_instructions: str | None = Field(default=None, max_length=1000)
     missing_pet_instructions: str | None = Field(default=None, max_length=1000)
 
+    microchip_status: MicrochipStatus | None = None
     microchip_number: str | None = Field(default=None, max_length=80)
     sterilisation_status: SterilisationStatus | None = None
 
@@ -168,6 +224,7 @@ class PetSummary(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: UUID
+    pet_code: str
     owner_id: UUID
     name: str
     species: PetSpecies
@@ -184,6 +241,7 @@ class PetRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: UUID
+    pet_code: str
     owner_id: UUID
     name: str
     species: PetSpecies
@@ -191,6 +249,9 @@ class PetRead(BaseModel):
     gender: PetGender | None = None
     date_of_birth: date | None = None
     approximate_age: str | None = None
+    weight_value: Decimal | None = None
+    weight_unit: str | None = None
+    weight_recorded_at: date | None = None
     colour: str | None = None
     identifying_marks: str | None = None
 
@@ -200,10 +261,13 @@ class PetRead(BaseModel):
     public_medical_notes: str | None = None
     allergies: str | None = None
     medication: str | None = None
+    dietary_restrictions: list[str] | None = None
+    dietary_restrictions_notes: str | None = None
     behaviour_notes: str | None = None
     public_handling_instructions: str | None = None
     missing_pet_instructions: str | None = None
 
+    microchip_status: str | None = None
     microchip_number: str | None = None
     sterilisation_status: SterilisationStatus | None = None
 
@@ -214,6 +278,7 @@ class PetRead(BaseModel):
     public_show_medical: bool
 
     status: PetStatus
+    health_history_restricted_before: datetime | None = None
     archived_at: datetime | None = None
     created_at: datetime
     updated_at: datetime

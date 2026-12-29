@@ -7,14 +7,17 @@ from app.models.user import User
 from app.schemas.common import MessageResponse
 from app.schemas.user import UserRead, UserUpdate
 from app.services.auth_service import AuthService
-from app.services.user_service import UserService
+from app.services.user_service import UserService, build_user_read
 
 router = APIRouter(prefix="/users", tags=["Users"])
 
 
 @router.get("/me", response_model=UserRead, summary="Get current user profile")
-def get_my_profile(current_user: User = Depends(get_current_user)) -> UserRead:
-    return UserRead.model_validate(current_user)
+def get_my_profile(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> UserRead:
+    return build_user_read(db, current_user)
 
 
 @router.put("/me", response_model=UserRead, summary="Update current user profile")
@@ -24,7 +27,7 @@ def update_my_profile(
     db: Session = Depends(get_db),
 ) -> UserRead:
     updated = UserService(db).update_profile(current_user, payload)
-    return UserRead.model_validate(updated)
+    return build_user_read(db, updated)
 
 
 @router.post(

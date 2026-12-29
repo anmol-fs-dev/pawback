@@ -20,6 +20,7 @@ from app.schemas.auth import (
 from app.schemas.common import MessageResponse
 from app.schemas.user import UserRead
 from app.services.auth_service import AuthService, IssuedAuthSession
+from app.services.user_service import build_user_read
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
@@ -257,5 +258,8 @@ def resend_verification(
 
 
 @router.get("/me", response_model=UserRead, summary="Get the currently authenticated user")
-def get_me(current_user: User = Depends(get_current_user)) -> UserRead:
-    return UserRead.model_validate(current_user)
+def get_me(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> UserRead:
+    return build_user_read(db, current_user)

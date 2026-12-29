@@ -8,21 +8,42 @@ import {
   ArrowLeft,
   CheckCircle2,
   Edit3,
+  HeartPulse,
   PawPrint,
+  Plus,
   QrCode,
   Save,
+  ShieldCheck,
   X,
 } from 'lucide-react'
 import { Alert, Badge, Button, Card, Input, Label } from '@/components/ui'
 import { ErrorState, LoadingState } from '@/components/common/StateViews'
+import { healthApi } from '@/features/health/healthApi'
 import { EmergencyContactsPanel } from '@/features/pets/EmergencyContactsPanel'
 import { PhotoUploadPicker } from '@/features/pets/PhotoUploadPicker'
 import { petsApi } from '@/features/pets/petsApi'
+import {
+  computePetProfileCompleteness,
+  DIETARY_RESTRICTION_OPTIONS,
+  formatDietaryLabel,
+  formatMicrochipStatus,
+  formatSterilisationStatus,
+  SPECIES_OPTIONS,
+} from '@/features/pets/petProfileOptions'
 import { formatSpecies, PetStatusBadge } from '@/features/pets/PetStatusBadge'
 import { recoveryApi } from '@/features/recovery/recoveryApi'
 import { formatDate } from '@/lib/utils'
 import { ApiError } from '@/types/auth'
-import type { Pet, PetGender, PetPayload, SterilisationStatus } from '@/types/pet'
+import type {
+  DietaryRestriction,
+  MicrochipStatus,
+  Pet,
+  PetGender,
+  PetPayload,
+  PetSpecies,
+  SterilisationStatus,
+  WeightUnit,
+} from '@/types/pet'
 
 export function PetDetailPage() {
   const { id: petId = '' } = useParams<{ id: string }>()
@@ -38,11 +59,27 @@ export function PetDetailPage() {
   const [confirmLost, setConfirmLost] = useState(false)
   const [lostNote, setLostNote] = useState('')
   const [confirmRecover, setConfirmRecover] = useState(false)
+  const [newAllergy, setNewAllergy] = useState('')
+  const [newCondition, setNewCondition] = useState('')
 
   const { data: pet, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['pet', petId],
     queryFn: () => petsApi.get(petId),
     enabled: Boolean(petId),
+  })
+
+  const { data: allergyEvents } = useQuery({
+    queryKey: ['medical-events', petId, 'ALLERGY'],
+    queryFn: () => healthApi.listEvents(petId, 'ALLERGY'),
+    enabled: Boolean(petId),
+    retry: false,
+  })
+
+  const { data: conditionEvents } = useQuery({
+    queryKey: ['medical-events', petId, 'CONDITION'],
+    queryFn: () => healthApi.listEvents(petId, 'CONDITION'),
+    enabled: Boolean(petId),
+    retry: false,
   })
 
   const [form, setForm] = useState<PetPayload | null>(null)
@@ -57,6 +94,7 @@ export function PetDetailPage() {
     queryClient.invalidateQueries({ queryKey: ['pet', petId] })
     queryClient.invalidateQueries({ queryKey: ['pets'] })
     queryClient.invalidateQueries({ queryKey: ['dashboard-summary'] })
+    queryClient.invalidateQueries({ queryKey: ['medical-events', petId] })
   }
 
   const updateMutation = useMutation({
@@ -72,12 +110,42 @@ export function PetDetailPage() {
     },
   })
 
+  const addHealthEntry = useMutation({
+    mutationFn: (args: { category: 'ALLERGY' | 'CONDITION'; title: string }) =>
+      healthApi.createEvent(petId, {
+        event_category: args.category,
+        title: args.title.trim(),
+        event_date: new Date().toISOString().slice(0, 10),
+      }),
+    onSuccess: (_data, vars) => {
+      if (vars.category === 'ALLERGY') setNewAllergy('')
+      if (vars.category === 'CONDITION') setNewCondition('')
+      setErrorMsg(null)
+      setBannerMsg(
+        `Added owner-reported ${vars.category === 'ALLERGY' ? 'allergy' : 'condition'} (unverified).`,
+      )
+      queryClient.invalidateQueries({ queryKey: ['medical-events', petId] })
+      queryClient.invalidateQueries({ queryKey: ['health-overview', petId] })
+    },
+    onError: (err) => {
+      setErrorMsg(err instanceof ApiError ? err.message : 'Unable to add health entry.')
+    },
+  })
+
+  const archiveHealthEntry = useMutation({
+    mutationFn: (eventId: string) => healthApi.archiveEvent(petId, eventId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['medical-events', petId] })
+      queryClient.invalidateQueries({ queryKey: ['health-overview', petId] })
+    },
+  })
+
   const photoMutation = useMutation({
     mutationFn: (file: File) => petsApi.uploadPhoto(petId, file),
     onSuccess: () => {
       setNewPhotoFile(null)
       setErrorMsg(null)
-      setBannerMsg('Pet photograph uploaded to Supabase Storage.')
+      setBannerMsg('Pet photograph uploaded securely.')
       invalidateAll()
     },
     onError: (err) => {
@@ -144,6 +212,26 @@ export function PetDetailPage() {
   }
 
   const isArchived = pet.status === 'ARCHIVED'
+  const completeness = computePetProfileCompleteness(pet, {
+    allergyEventCount: allergyEvents?.length ?? 0,
+    conditionEventCount: conditionEvents?.length ?? 0,
+  })
+
+  const toggleFormDietary = (code: DietaryRestriction) => {
+    if (!form) return
+    const current = form.dietary_restrictions ?? []
+    const next = current.includes(code)
+      ? current.filter((item) => item !== code)
+      : [...current, code]
+    setForm({ ...form, dietary_restrictions: next.length > 0 ? next : null })
+  }
+
+  const formattedWeight =
+    pet.weight_value != null && pet.weight_value !== ''
+      ? `${pet.weight_value} ${(pet.weight_unit ?? 'KG').toLowerCase()}${
+          pet.weight_recorded_at ? ` (recorded ${pet.weight_recorded_at})` : ''
+        }`
+      : null
 
   return (
     <div className="space-y-6">
@@ -157,7 +245,11 @@ export function PetDetailPage() {
         </Link>
       </div>
 
-      {bannerMsg && <Alert variant={initialWarning && bannerMsg === initialWarning ? 'warning' : 'success'}>{bannerMsg}</Alert>}
+      {bannerMsg && (
+        <Alert variant={initialWarning && bannerMsg === initialWarning ? 'warning' : 'success'}>
+          {bannerMsg}
+        </Alert>
+      )}
       {errorMsg && <Alert variant="error">{errorMsg}</Alert>}
 
       {/* Header Card */}
@@ -177,17 +269,39 @@ export function PetDetailPage() {
             <div className="flex flex-wrap items-center gap-2.5">
               <h1 className="text-2xl font-extrabold text-[#171717] sm:text-3xl">{pet.name}</h1>
               <PetStatusBadge status={pet.status} />
+              {pet.pet_code && (
+                <Badge variant="neutral" className="font-mono">
+                  ID: {pet.pet_code}
+                </Badge>
+              )}
             </div>
             <p className="mt-1 text-sm text-[#524E45]">
               {formatSpecies(pet.species)}
               {pet.breed ? ` • ${pet.breed}` : ''}
               {pet.gender ? ` • ${pet.gender.charAt(0) + pet.gender.slice(1).toLowerCase()}` : ''}
-              {pet.approximate_age ? ` • ${pet.approximate_age}` : ''}
+              {pet.date_of_birth
+                ? ` • Born ${pet.date_of_birth} (confirmed)`
+                : pet.approximate_age
+                  ? ` • ~${pet.approximate_age} (estimated)`
+                  : ''}
             </p>
             <p className="mt-1 text-xs text-[#524E45]">
               Registered {formatDate(pet.created_at)}
               {pet.archived_at ? ` • Archived ${formatDate(pet.archived_at)}` : ''}
             </p>
+
+            <div className="mt-3 max-w-xs">
+              <div className="flex items-center justify-between text-[11px] font-bold text-[#524E45]">
+                <span>Profile completeness ({completeness.filled}/{completeness.total})</span>
+                <span>{completeness.percent}%</span>
+              </div>
+              <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-[#171717]/10">
+                <div
+                  className="h-full rounded-full bg-[#164E41] transition-all"
+                  style={{ width: `${completeness.percent}%` }}
+                />
+              </div>
+            </div>
 
             <div className="mt-4 flex flex-wrap gap-2.5">
               {!isArchived && !isEditing && (
@@ -200,6 +314,18 @@ export function PetDetailPage() {
                 <Button variant="outline" size="sm">
                   <QrCode className="h-4 w-4" aria-hidden="true" />
                   Manage QR Tags
+                </Button>
+              </Link>
+              <Link to={`/dashboard/pets/${pet.id}/health`}>
+                <Button variant="outline" size="sm">
+                  <HeartPulse className="h-4 w-4" aria-hidden="true" />
+                  Pawback Health
+                </Button>
+              </Link>
+              <Link to={`/dashboard/pets/${pet.id}/identity`}>
+                <Button variant="outline" size="sm">
+                  <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+                  Caregivers &amp; ID
                 </Button>
               </Link>
               <Link to={`/dashboard/pets/${pet.id}/recovery`}>
@@ -359,9 +485,9 @@ export function PetDetailPage() {
             </Button>
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <div className="space-y-1.5">
-              <Label htmlFor="edit-name">Name</Label>
+              <Label htmlFor="edit-name">Pet name *</Label>
               <Input
                 id="edit-name"
                 value={form.name}
@@ -369,15 +495,31 @@ export function PetDetailPage() {
               />
             </div>
             <div className="space-y-1.5">
+              <Label htmlFor="edit-species">Pet type *</Label>
+              <select
+                id="edit-species"
+                className="flex h-11 w-full rounded-xl border border-[#171717/40] bg-white px-3.5 text-sm"
+                value={form.species}
+                onChange={(e) => setForm({ ...form, species: e.target.value as PetSpecies })}
+              >
+                {SPECIES_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="space-y-1.5">
               <Label htmlFor="edit-breed">Breed</Label>
               <Input
                 id="edit-breed"
+                placeholder="Unknown, Mixed breed, etc."
                 value={form.breed ?? ''}
                 onChange={(e) => setForm({ ...form, breed: e.target.value || null })}
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="edit-gender">Gender</Label>
+              <Label htmlFor="edit-gender">Sex</Label>
               <select
                 id="edit-gender"
                 className="flex h-11 w-full rounded-xl border border-[#171717/40] bg-white px-3.5 text-sm"
@@ -393,7 +535,71 @@ export function PetDetailPage() {
               </select>
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="edit-sterilised">Sterilisation status</Label>
+              <Label htmlFor="edit-dob">Confirmed date of birth</Label>
+              <Input
+                id="edit-dob"
+                type="date"
+                value={form.date_of_birth ?? ''}
+                onChange={(e) => setForm({ ...form, date_of_birth: e.target.value || null })}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="edit-age">Estimated / approximate age</Label>
+              <Input
+                id="edit-age"
+                placeholder="e.g. 2 years"
+                value={form.approximate_age ?? ''}
+                onChange={(e) => setForm({ ...form, approximate_age: e.target.value || null })}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="edit-weight">Weight</Label>
+              <Input
+                id="edit-weight"
+                type="number"
+                min="0.1"
+                max="500"
+                step="0.1"
+                value={form.weight_value ?? ''}
+                onChange={(e) =>
+                  setForm({
+                    ...form,
+                    weight_value: e.target.value ? Number(e.target.value) : null,
+                  })
+                }
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="edit-weight-unit">Weight unit</Label>
+              <select
+                id="edit-weight-unit"
+                className="flex h-11 w-full rounded-xl border border-[#171717/40] bg-white px-3.5 text-sm"
+                value={form.weight_unit ?? 'KG'}
+                onChange={(e) => setForm({ ...form, weight_unit: e.target.value as WeightUnit })}
+              >
+                <option value="KG">Kilograms (kg)</option>
+                <option value="LB">Pounds (lb)</option>
+              </select>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="edit-weight-date">Weight recorded date</Label>
+              <Input
+                id="edit-weight-date"
+                type="date"
+                value={form.weight_recorded_at ?? ''}
+                onChange={(e) => setForm({ ...form, weight_recorded_at: e.target.value || null })}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="edit-colour">Colour / coat</Label>
+              <Input
+                id="edit-colour"
+                value={form.colour ?? ''}
+                onChange={(e) => setForm({ ...form, colour: e.target.value || null })}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="edit-sterilised">Neutered / spayed</Label>
               <select
                 id="edit-sterilised"
                 className="flex h-11 w-full rounded-xl border border-[#171717/40] bg-white px-3.5 text-sm"
@@ -406,29 +612,90 @@ export function PetDetailPage() {
                 }
               >
                 <option value="">Not specified</option>
-                <option value="STERILISED">Sterilised / Neutered</option>
-                <option value="NOT_STERILISED">Not sterilised</option>
+                <option value="STERILISED">Yes (Neutered / Spayed)</option>
+                <option value="NOT_STERILISED">No</option>
                 <option value="UNKNOWN">Unknown</option>
               </select>
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="edit-colour">Colour</Label>
-              <Input
-                id="edit-colour"
-                value={form.colour ?? ''}
-                onChange={(e) => setForm({ ...form, colour: e.target.value || null })}
+              <Label htmlFor="edit-microchip-status">Microchipped</Label>
+              <select
+                id="edit-microchip-status"
+                className="flex h-11 w-full rounded-xl border border-[#171717/40] bg-white px-3.5 text-sm"
+                value={form.microchip_status ?? ''}
+                onChange={(e) =>
+                  setForm({
+                    ...form,
+                    microchip_status: (e.target.value as MicrochipStatus) || null,
+                  })
+                }
+              >
+                <option value="">Not specified</option>
+                <option value="YES">Yes</option>
+                <option value="NO">No</option>
+                <option value="UNKNOWN">Unknown</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="edit-marks">Distinguishing marks</Label>
+              <textarea
+                id="edit-marks"
+                rows={2}
+                className="w-full rounded-xl border border-[#171717/40] bg-white px-3.5 py-2.5 text-sm"
+                value={form.identifying_marks ?? ''}
+                onChange={(e) => setForm({ ...form, identifying_marks: e.target.value || null })}
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="edit-age">Approximate age</Label>
+              <Label htmlFor="edit-microchip-num">Microchip number (optional, existing field)</Label>
               <Input
-                id="edit-age"
-                value={form.approximate_age ?? ''}
-                onChange={(e) => setForm({ ...form, approximate_age: e.target.value || null })}
+                id="edit-microchip-num"
+                value={form.microchip_number ?? ''}
+                onChange={(e) => setForm({ ...form, microchip_number: e.target.value || null })}
               />
             </div>
+          </div>
+
+          <div className="space-y-2 rounded-xl border border-[#171717]/15 bg-[#FFFDF7] p-4">
+            <Label>Dietary restrictions (private &amp; owner-reported)</Label>
+            <div className="flex flex-wrap gap-1.5">
+              {DIETARY_RESTRICTION_OPTIONS.map((opt) => {
+                const selected = (form.dietary_restrictions ?? []).includes(opt.value)
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => toggleFormDietary(opt.value)}
+                    className={`rounded-full border px-2.5 py-1 text-xs font-bold cursor-pointer ${
+                      selected
+                        ? 'border-[#171717] bg-[#164E41] text-[#F3EBD8]'
+                        : 'border-[#171717]/25 bg-white text-[#171717]'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                )
+              })}
+            </div>
+            <textarea
+              id="edit-dietary-notes"
+              rows={2}
+              aria-label="Dietary restriction notes"
+              placeholder="Free-text dietary notes…"
+              className="mt-2 w-full rounded-xl border border-[#171717/40] bg-white px-3.5 py-2 text-sm"
+              value={form.dietary_restrictions_notes ?? ''}
+              onChange={(e) =>
+                setForm({ ...form, dietary_restrictions_notes: e.target.value || null })
+              }
+            />
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <Label htmlFor="edit-allergies">Allergies</Label>
+              <Label htmlFor="edit-allergies">Allergies (summary note)</Label>
               <Input
                 id="edit-allergies"
                 value={form.allergies ?? ''}
@@ -436,7 +703,7 @@ export function PetDetailPage() {
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="edit-medication">Medication</Label>
+              <Label htmlFor="edit-medication">Daily medication (existing optional field)</Label>
               <Input
                 id="edit-medication"
                 value={form.medication ?? ''}
@@ -477,7 +744,7 @@ export function PetDetailPage() {
                 ['public_show_phone', 'Show CALL OWNER button'],
                 ['public_show_whatsapp', 'Show WhatsApp button'],
                 ['public_show_breed', 'Show breed publicly'],
-                ['public_show_gender', 'Show gender publicly'],
+                ['public_show_gender', 'Show sex publicly'],
                 ['public_show_medical', 'Show medical warning publicly'],
               ] as const
             ).map(([key, label]) => (
@@ -512,12 +779,19 @@ export function PetDetailPage() {
       ) : (
         <div className="grid gap-6 md:grid-cols-2">
           <Card className="p-6 space-y-3">
-            <h2 className="text-lg font-bold text-[#171717]">Identification & Care</h2>
+            <h2 className="text-lg font-bold text-[#171717]">Identification &amp; Details</h2>
+            <DetailRow label="Weight" value={formattedWeight} />
             <DetailRow label="Colour" value={pet.colour} />
-            <DetailRow label="Identifying marks" value={pet.identifying_marks} />
+            <DetailRow label="Distinguishing marks" value={pet.identifying_marks} />
+            <DetailRow
+              label="Neutered / spayed"
+              value={formatSterilisationStatus(pet.sterilisation_status)}
+            />
+            <DetailRow
+              label="Microchipped"
+              value={formatMicrochipStatus(pet.microchip_status)}
+            />
             <DetailRow label="Microchip ID" value={pet.microchip_number} />
-            <DetailRow label="Allergies" value={pet.allergies} />
-            <DetailRow label="Medication" value={pet.medication} />
             <DetailRow label="Public medical warning" value={pet.public_medical_notes} />
             <DetailRow label="Public handling tips" value={pet.public_handling_instructions} />
           </Card>
@@ -535,20 +809,170 @@ export function PetDetailPage() {
                 Breed: {pet.public_show_breed ? 'Shown' : 'Hidden'}
               </Badge>
               <Badge variant={pet.public_show_gender ? 'default' : 'neutral'}>
-                Gender: {pet.public_show_gender ? 'Shown' : 'Hidden'}
+                Sex: {pet.public_show_gender ? 'Shown' : 'Hidden'}
               </Badge>
               <Badge variant={pet.public_show_medical ? 'default' : 'neutral'}>
                 Medical Warning: {pet.public_show_medical ? 'Shown' : 'Hidden'}
               </Badge>
             </div>
             <p className="pt-2 text-xs text-[#524E45]">
-              Private notes and home details are never exposed on public QR pages.
+              Private health details, allergies, dietary notes, and owner account details are never
+              exposed on public QR pages.
             </p>
+            <DetailRow label="Medication (private)" value={pet.medication} />
             <DetailRow label="Private medical notes" value={pet.medical_notes} />
             <DetailRow label="Private behaviour notes" value={pet.behaviour_notes} />
           </Card>
         </div>
       )}
+
+      {/* Private Health Snapshot (owner-reported multi-entry allergies, conditions & dietary) */}
+      <Card className="p-6 space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-lg font-bold text-[#171717]">Private Health Summary</h2>
+            <p className="text-xs text-[#524E45]">
+              Owner-reported entries (marked unverified; not a medical diagnosis). Never shown on
+              public QR pages.
+            </p>
+          </div>
+          <Link to={`/dashboard/pets/${pet.id}/health`}>
+            <Button variant="outline" size="sm">
+              <HeartPulse className="h-4 w-4" aria-hidden="true" />
+              Vaccinations &amp; Documents
+            </Button>
+          </Link>
+        </div>
+
+        <div className="grid gap-5 md:grid-cols-2">
+          {/* Multiple Allergies */}
+          <div className="space-y-2.5">
+            <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#171717]">
+              Known Allergies
+            </h3>
+            <div className="flex flex-wrap gap-1.5">
+              {(allergyEvents ?? []).length === 0 && !pet.allergies && (
+                <span className="text-xs text-[#524E45]">None recorded.</span>
+              )}
+              {(allergyEvents ?? []).map((ev) => (
+                <span
+                  key={ev.id}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[#171717]/20 bg-[#FCE5E4] px-2.5 py-1 text-xs font-bold text-[#171717]"
+                >
+                  {ev.title}
+                  <span className="text-[10px] font-normal text-[#524E45]">
+                    {ev.verification_status === 'VET_VERIFIED' ? 'vet' : 'owner'}
+                  </span>
+                  {!isArchived && (
+                    <button
+                      type="button"
+                      aria-label={`Archive allergy ${ev.title}`}
+                      onClick={() => archiveHealthEntry.mutate(ev.id)}
+                      className="cursor-pointer"
+                    >
+                      <X className="h-3 w-3" aria-hidden="true" />
+                    </button>
+                  )}
+                </span>
+              ))}
+              {pet.allergies && (allergyEvents ?? []).length === 0 && (
+                <span className="text-xs text-[#171717]">{pet.allergies}</span>
+              )}
+            </div>
+            {!isArchived && (
+              <div className="flex gap-2">
+                <Input
+                  placeholder="Add allergy…"
+                  aria-label="Add known allergy"
+                  value={newAllergy}
+                  onChange={(e) => setNewAllergy(e.target.value)}
+                />
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={!newAllergy.trim() || addHealthEntry.isPending}
+                  onClick={() => addHealthEntry.mutate({ category: 'ALLERGY', title: newAllergy })}
+                >
+                  <Plus className="h-4 w-4" aria-hidden="true" />
+                </Button>
+              </div>
+            )}
+          </div>
+
+          {/* Multiple Conditions */}
+          <div className="space-y-2.5">
+            <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#171717]">
+              Existing Medical Conditions
+            </h3>
+            <div className="flex flex-wrap gap-1.5">
+              {(conditionEvents ?? []).length === 0 && (
+                <span className="text-xs text-[#524E45]">None recorded.</span>
+              )}
+              {(conditionEvents ?? []).map((ev) => (
+                <span
+                  key={ev.id}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[#171717]/20 bg-[#FFF3CD] px-2.5 py-1 text-xs font-bold text-[#171717]"
+                >
+                  {ev.title}
+                  <span className="text-[10px] font-normal text-[#524E45]">
+                    {ev.verification_status === 'VET_VERIFIED' ? 'vet' : 'owner'}
+                  </span>
+                  {!isArchived && (
+                    <button
+                      type="button"
+                      aria-label={`Archive condition ${ev.title}`}
+                      onClick={() => archiveHealthEntry.mutate(ev.id)}
+                      className="cursor-pointer"
+                    >
+                      <X className="h-3 w-3" aria-hidden="true" />
+                    </button>
+                  )}
+                </span>
+              ))}
+            </div>
+            {!isArchived && (
+              <div className="flex gap-2">
+                <Input
+                  placeholder="Add medical condition…"
+                  aria-label="Add medical condition"
+                  value={newCondition}
+                  onChange={(e) => setNewCondition(e.target.value)}
+                />
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={!newCondition.trim() || addHealthEntry.isPending}
+                  onClick={() =>
+                    addHealthEntry.mutate({ category: 'CONDITION', title: newCondition })
+                  }
+                >
+                  <Plus className="h-4 w-4" aria-hidden="true" />
+                </Button>
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div className="border-t border-[#171717]/10 pt-4 space-y-2">
+          <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#171717]">
+            Dietary Restrictions
+          </h3>
+          {(pet.dietary_restrictions ?? []).length > 0 ? (
+            <div className="flex flex-wrap gap-1.5">
+              {(pet.dietary_restrictions ?? []).map((code) => (
+                <Badge key={code} variant="neutral">
+                  {formatDietaryLabel(code)}
+                </Badge>
+              ))}
+            </div>
+          ) : (
+            <p className="text-xs text-[#524E45]">None specified.</p>
+          )}
+          {pet.dietary_restrictions_notes && (
+            <p className="text-xs text-[#171717]">{pet.dietary_restrictions_notes}</p>
+          )}
+        </div>
+      </Card>
 
       {/* Emergency Contacts */}
       <EmergencyContactsPanel
@@ -577,15 +1001,21 @@ function toPayload(pet: Pet): PetPayload {
     gender: pet.gender,
     date_of_birth: pet.date_of_birth,
     approximate_age: pet.approximate_age,
+    weight_value: pet.weight_value != null && pet.weight_value !== '' ? Number(pet.weight_value) : null,
+    weight_unit: pet.weight_unit ?? null,
+    weight_recorded_at: pet.weight_recorded_at ?? null,
     colour: pet.colour,
     identifying_marks: pet.identifying_marks,
     medical_notes: pet.medical_notes,
     public_medical_notes: pet.public_medical_notes,
     allergies: pet.allergies,
     medication: pet.medication,
+    dietary_restrictions: pet.dietary_restrictions ?? null,
+    dietary_restrictions_notes: pet.dietary_restrictions_notes ?? null,
     behaviour_notes: pet.behaviour_notes,
     public_handling_instructions: pet.public_handling_instructions,
     missing_pet_instructions: pet.missing_pet_instructions,
+    microchip_status: pet.microchip_status ?? null,
     microchip_number: pet.microchip_number,
     sterilisation_status: pet.sterilisation_status,
     public_show_phone: pet.public_show_phone,

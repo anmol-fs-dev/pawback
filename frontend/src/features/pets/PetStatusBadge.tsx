@@ -19,5 +19,7 @@ export function PetStatusBadge({ status }: { status: PetStatus }) {
 export function formatSpecies(species: PetSpecies): string {
   if (species === 'DOG') return 'Dog'
   if (species === 'CAT') return 'Cat'
+  if (species === 'RABBIT') return 'Rabbit'
+  if (species === 'BIRD') return 'Bird'
   return 'Other'
 }

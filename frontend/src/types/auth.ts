@@ -1,5 +1,18 @@
 export type UserRole = 'OWNER' | 'ADMIN' | 'SUPPORT'
 export type PreferredContactMethod = 'EMAIL' | 'PHONE' | 'WHATSAPP'
+export type PreferredLanguage =
+  | 'en'
+  | 'hi'
+  | 'mr'
+  | 'gu'
+  | 'bn'
+  | 'ta'
+  | 'te'
+  | 'kn'
+  | 'ml'
+  | 'pa'
+  | 'other'
+export type EmergencyContactMethod = 'PHONE_CALL' | 'WHATSAPP' | 'SMS' | 'EMAIL' | 'ANY'
 
 export interface User {
   id: string
@@ -11,7 +24,16 @@ export interface User {
   phone_verified: boolean
   is_active: boolean
   profile_photo_url: string | null
+  city?: string | null
+  state?: string | null
+  preferred_language?: PreferredLanguage
   preferred_contact_method: PreferredContactMethod
+  notify_health_reminders?: boolean
+  notify_recovery_alerts?: boolean
+  marketing_opt_in?: boolean
+  marketing_opt_in_at?: string | null
+  emergency_contact_method?: EmergencyContactMethod | null
+  pet_count?: number
   created_at: string
   updated_at: string
   last_login_at: string | null

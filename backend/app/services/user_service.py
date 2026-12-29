@@ -1,15 +1,32 @@
 from datetime import UTC, datetime
 from uuid import UUID
 
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.exceptions import ConflictError, ForbiddenError, NotFoundError
 from app.models.audit import AdminAuditLog
+from app.models.pet import Pet, PetStatus
 from app.models.user import User, UserRole
 from app.repositories.session_repo import SessionRepository
 from app.repositories.user_repo import UserRepository
-from app.schemas.user import AdminUserStatusUpdate, UserUpdate
+from app.schemas.user import AdminUserStatusUpdate, UserRead, UserUpdate
 from app.services.auth_service import AuthService
+
+
+def build_user_read(db: Session, user: User) -> UserRead:
+    count = (
+        db.scalar(
+            select(func.count(Pet.id)).where(
+                Pet.owner_id == user.id,
+                Pet.status != PetStatus.ARCHIVED,
+            )
+        )
+        or 0
+    )
+    read = UserRead.model_validate(user)
+    read.pet_count = int(count)
+    return read
 
 
 class UserService:
@@ -40,6 +57,27 @@ class UserService:
 
         if payload.preferred_contact_method is not None:
             user.preferred_contact_method = payload.preferred_contact_method
+
+        if "city" in payload.model_fields_set:
+            user.city = payload.city
+        if "state" in payload.model_fields_set:
+            user.state = payload.state
+        if payload.preferred_language is not None:
+            user.preferred_language = payload.preferred_language
+        if payload.notify_health_reminders is not None:
+            user.notify_health_reminders = payload.notify_health_reminders
+        if payload.notify_recovery_alerts is not None:
+            user.notify_recovery_alerts = payload.notify_recovery_alerts
+        if payload.marketing_opt_in is not None:
+            if payload.marketing_opt_in != user.marketing_opt_in:
+                user.marketing_opt_in = payload.marketing_opt_in
+                user.marketing_opt_in_at = datetime.now(UTC) if payload.marketing_opt_in else None
+        if "emergency_contact_method" in payload.model_fields_set:
+            user.emergency_contact_method = (
+                payload.emergency_contact_method.value
+                if payload.emergency_contact_method is not None
+                else None
+            )
 
         self.db.commit()
         self.db.refresh(user)

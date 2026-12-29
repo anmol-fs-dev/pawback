@@ -1,13 +1,38 @@
 """SQLAlchemy models package."""
 
 from app.models.audit import AdminAuditLog
+from app.models.health import (
+    DewormingRecord,
+    HealthRecordSource,
+    HealthReminder,
+    HealthVerificationStatus,
+    ReminderStatus,
+    ReminderType,
+    VaccinationRecord,
+)
+from app.models.medical import (
+    HealthcareAccessLog,
+    MedicalDocument,
+    MedicalDocumentCategory,
+    MedicalEvent,
+    MedicalEventCategory,
+)
 from app.models.pet import (
     EmergencyContact,
+    MicrochipStatus,
     Pet,
     PetGender,
     PetSpecies,
     PetStatus,
     SterilisationStatus,
+)
+from app.models.pet_identity import (
+    CaregiverStatus,
+    OwnershipTransferStatus,
+    PetCaregiver,
+    PetIdentityEventType,
+    PetIdentityHistory,
+    PetOwnershipTransfer,
 )
 from app.models.product import Product
 from app.models.qr import (
@@ -46,6 +71,7 @@ from app.models.studio import (
 )
 from app.models.user import (
     EmailVerificationToken,
+    EmergencyContactMethod,
     PasswordResetToken,
     PreferredContactMethod,
     RefreshSession,
@@ -56,26 +82,43 @@ from app.models.user import (
 __all__ = [
     "AdminAuditLog",
     "CartItem",
+    "CaregiverStatus",
     "CustomizationStatus",
+    "DewormingRecord",
     "EmailVerificationToken",
     "EmergencyContact",
+    "EmergencyContactMethod",
     "FoundReport",
     "FoundReportStatus",
     "FulfilmentStatus",
+    "HealthcareAccessLog",
+    "HealthRecordSource",
+    "HealthReminder",
+    "HealthVerificationStatus",
     "LostStatusHistory",
+    "MedicalDocument",
+    "MedicalDocumentCategory",
+    "MedicalEvent",
+    "MedicalEventCategory",
+    "MicrochipStatus",
     "Notification",
     "NotificationChannel",
     "NotificationStatus",
     "Order",
     "OrderItem",
     "OrderStatus",
+    "OwnershipTransferStatus",
     "PasswordResetToken",
     "Payment",
     "PaymentState",
     "PaymentStatus",
     "PaymentWebhookEvent",
     "Pet",
+    "PetCaregiver",
     "PetGender",
+    "PetIdentityEventType",
+    "PetIdentityHistory",
+    "PetOwnershipTransfer",
     "PetSpecies",
     "PetStatus",
     "PreferredContactMethod",
@@ -85,6 +128,8 @@ __all__ = [
     "QRTag",
     "QRTagStatus",
     "RefreshSession",
+    "ReminderStatus",
+    "ReminderType",
     "RetailBatch",
     "RetailBatchStatus",
     "ScanEvent",
@@ -96,4 +141,5 @@ __all__ = [
     "TagShape",
     "User",
     "UserRole",
+    "VaccinationRecord",
 ]

@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.core.exceptions import AppException, ForbiddenError, NotFoundError
 from app.models.pet import Pet, PetStatus
+from app.models.pet_identity import PetIdentityEventType
 from app.models.qr import QRInventoryStatus, QRSalesChannel, QRTag, QRTagStatus
 from app.models.user import User, UserRole
 from app.repositories.pet_repo import PetRepository
@@ -28,6 +29,7 @@ from app.schemas.qr import (
     QRTagRead,
     QRTagReplaceRequest,
 )
+from app.services.pet_identity_service import record_identity_event
 
 
 def mask_token(token: str) -> str:
@@ -282,6 +284,16 @@ class QRService:
             claimed_by_user_id=actor.id,
         )
         self.tags.create(tag)
+        record_identity_event(
+            self.db,
+            pet=pet,
+            event_type=PetIdentityEventType.QR_TAG_LINKED,
+            actor_user_id=actor.id,
+            details={
+                "serial_number": tag.serial_number,
+                "masked_token": mask_token(tag.public_token),
+            },
+        )
         self.db.commit()
         self.db.refresh(tag)
         return tag
@@ -362,6 +374,16 @@ class QRService:
                 old_tag.status = QRTagStatus.REPLACED
                 old_tag.revoked_at = now
                 old_tag.replaced_by_id = new_tag.id
+            record_identity_event(
+                self.db,
+                pet=pet,
+                event_type=PetIdentityEventType.QR_TAG_REPLACED,
+                actor_user_id=actor.id,
+                details={
+                    "old_serial": old_tag.serial_number,
+                    "new_serial": new_tag.serial_number,
+                },
+            )
             self.db.commit()
         except Exception:
             self.db.rollback()

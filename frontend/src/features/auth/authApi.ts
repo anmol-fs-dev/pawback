@@ -2,9 +2,11 @@ import { apiClient } from '@/lib/api'
 import type {
   AdminUserDetail,
   AuthTokenResponse,
+  EmergencyContactMethod,
   MessageResponse,
   PaginatedResponse,
   PreferredContactMethod,
+  PreferredLanguage,
   User,
   UserRole,
 } from '@/types/auth'
@@ -27,7 +29,14 @@ export interface UpdateProfilePayload {
   full_name?: string
   email?: string
   phone?: string
+  city?: string | null
+  state?: string | null
+  preferred_language?: PreferredLanguage
   preferred_contact_method?: PreferredContactMethod
+  notify_health_reminders?: boolean
+  notify_recovery_alerts?: boolean
+  marketing_opt_in?: boolean
+  emergency_contact_method?: EmergencyContactMethod | null
 }
 
 export const authApi = {

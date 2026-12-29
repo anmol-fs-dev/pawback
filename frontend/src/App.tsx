@@ -98,6 +98,14 @@ const AddPetPage = lazy(() =>
 const PetDetailPage = lazy(() =>
   import('@/pages/dashboard/PetDetailPage').then((m) => ({ default: m.PetDetailPage })),
 )
+const PetIdentityPage = lazy(() =>
+  import('@/pages/dashboard/PetIdentityPage').then((m) => ({ default: m.PetIdentityPage })),
+)
+const HealthDashboardPage = lazy(() =>
+  import('@/pages/dashboard/HealthDashboardPage').then((m) => ({
+    default: m.HealthDashboardPage,
+  })),
+)
 const QrManagementPage = lazy(() =>
   import('@/pages/dashboard/QrManagementPage').then((m) => ({ default: m.QrManagementPage })),
 )
@@ -219,6 +227,9 @@ export function App() {
                     <Route path="pets" element={<MyPetsPage />} />
                     <Route path="pets/new" element={<AddPetPage />} />
                     <Route path="pets/:id" element={<PetDetailPage />} />
+                    <Route path="pets/:petId/identity" element={<PetIdentityPage />} />
+                    <Route path="pets/:petId/health" element={<HealthDashboardPage />} />
+                    <Route path="health" element={<HealthDashboardPage />} />
                     <Route path="pets/:id/qr" element={<QrManagementPage />} />
                     <Route path="pets/:petId/qr-tags" element={<QrManagementPage />} />
                     <Route path="pets/:petId/qr-tags/create" element={<CreateQrTagWizardPage />} />

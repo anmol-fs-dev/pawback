@@ -20,6 +20,7 @@ from app.core.exceptions import AppException, ForbiddenError, NotFoundError
 from app.core.security import normalize_phone_e164
 from app.models.audit import AdminAuditLog
 from app.models.pet import EmergencyContact, Pet, PetStatus
+from app.models.pet_identity import PetIdentityEventType
 from app.models.product import Product
 from app.models.qr import (
     QRInventoryStatus,
@@ -43,6 +44,7 @@ from app.schemas.activation import (
     RetailBatchCreateRequest,
     RetailBatchRead,
 )
+from app.services.pet_identity_service import generate_unique_pet_code, record_identity_event
 from app.services.qr_service import build_public_qr_url, generate_qr_svg, mask_token
 
 # Unambiguous alphabet (excludes 0, O, 1, I, L) for printed claim codes and serial numbers.
@@ -440,6 +442,7 @@ class ActivationService:
             p = payload.new_pet
             assert p is not None
             pet = Pet(
+                pet_code=generate_unique_pet_code(self.db),
                 owner_id=actor.id,
                 name=p.name,
                 species=p.species,
@@ -460,6 +463,13 @@ class ActivationService:
             )
             self.db.add(pet)
             self.db.flush()
+            record_identity_event(
+                self.db,
+                pet=pet,
+                event_type=PetIdentityEventType.PET_CREATED,
+                actor_user_id=actor.id,
+                details={"source": "tag_activation", "pet_name": pet.name},
+            )
 
             if p.emergency_contact_name and p.emergency_contact_phone:
                 try:
@@ -495,6 +505,17 @@ class ActivationService:
         if payload.label and payload.label.strip():
             tag.label = payload.label.strip()[:80]
 
+        record_identity_event(
+            self.db,
+            pet=pet,
+            event_type=PetIdentityEventType.QR_TAG_LINKED,
+            actor_user_id=actor.id,
+            details={
+                "source": "tag_activation",
+                "serial_number": tag.serial_number,
+                "sales_channel": tag.sales_channel,
+            },
+        )
         self.db.commit()
         self.db.refresh(tag)
         return ActivateTagResponse(
