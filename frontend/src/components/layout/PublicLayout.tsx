@@ -28,9 +28,9 @@ export function PublicLayout() {
             <Link to="/activate" className="hover:text-[#0868C5] transition-colors">
               Activate Your Tag
             </Link>
-            <a href="/#faq" className="hover:text-[#FF9900] transition-colors">
+            <Link to="/faq" className="hover:text-[#FF9900] transition-colors">
               FAQ
-            </a>
+            </Link>
           </nav>
 
           <div className="flex items-center gap-2.5">
@@ -67,7 +67,7 @@ export function PublicLayout() {
                   </Button>
                 </Link>
                 <Link to="/register">
-                  <Button size="sm">Dashboard</Button>
+                  <Button size="sm">Get Started</Button>
                 </Link>
               </>
             )}
@@ -112,9 +112,9 @@ export function PublicLayout() {
                 </Link>
               </li>
               <li>
-                <a href="/#faq" className="hover:text-[#FFD000] transition-colors">
+                <Link to="/faq" className="hover:text-[#FFD000] transition-colors">
                   FAQs
-                </a>
+                </Link>
               </li>
             </ul>
           </div>

@@ -67,6 +67,9 @@ const ShippingPolicyPage = lazy(() =>
 const RefundPolicyPage = lazy(() =>
   import('@/pages/public/InfoPages').then((m) => ({ default: m.RefundPolicyPage })),
 )
+const FaqPage = lazy(() =>
+  import('@/pages/public/InfoPages').then((m) => ({ default: m.FaqPage })),
+)
 
 // Auth pages
 const LoginPage = lazy(() =>
@@ -209,6 +212,7 @@ export function App() {
                   <Route path="/terms" element={<TermsPage />} />
                   <Route path="/shipping-policy" element={<ShippingPolicyPage />} />
                   <Route path="/refund-policy" element={<RefundPolicyPage />} />
+                  <Route path="/faq" element={<FaqPage />} />
                   <Route path="/login" element={<LoginPage />} />
                   <Route path="/register" element={<RegisterPage />} />
                   <Route path="/forgot-password" element={<ForgotPasswordPage />} />

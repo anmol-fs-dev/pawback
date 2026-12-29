@@ -284,3 +284,72 @@ export function RefundPolicyPage() {
     </InfoShell>
   )
 }
+
+const FAQ_ITEMS = [
+  {
+    q: 'Is Pawback a GPS tracker?',
+    a: 'No. Pawback sells personalised physical QR collar tags linked to an editable digital pet profile. There is no GPS chip, no battery, and no monthly tracking subscription. Anyone who finds your pet can scan the QR code using any smartphone camera to view permitted details and reach you.',
+  },
+  {
+    q: 'Does a finder need to install an app?',
+    a: 'No app is required. Scanning the QR tag opens your pet’s public recovery page directly in the phone browser, where a finder can view permitted info and submit a found-pet report without creating an account.',
+  },
+  {
+    q: 'Can I update my phone number without buying a new tag?',
+    a: 'Yes. Every tag is linked to a permanent QR identity. You can update your contact details, privacy toggles, and emergency contacts anytime from your Pawback dashboard without replacing the physical tag.',
+  },
+  {
+    q: 'What if I buy a tag as a gift, in a store, or want to set it up later?',
+    a: 'Choose "Buy Now, Set Up Later" or "This is a gift" during checkout, or pick up a sealed Pawback package from a participating store. Unclaimed tags come with a concealed one-time activation code inside the package. Already activated your tag during checkout? You’re all set — go straight to your dashboard.',
+  },
+  {
+    q: 'Is my private medical data or home address shown when someone scans the tag?',
+    a: 'Never. Direct calling and WhatsApp buttons are off by default until you enable them. Your email, shipping address, private medical records, allergies, dietary notes, vaccinations, and uploaded documents are strictly private and never appear on public QR pages.',
+  },
+  {
+    q: 'What is Pawback Health?',
+    a: 'Pawback Health is included free inside your dashboard. Log vaccinations, deworming dates, reminders, allergies, conditions, and upload private PDF/JPG/PNG medical documents linked permanently to your pet’s Pawback Pet ID.',
+  },
+  {
+    q: 'Do you accept Cash on Delivery?',
+    a: 'No. Because every Pawback tag is personalised and made to order, all orders are prepaid securely via Razorpay Standard Checkout.',
+  },
+]
+
+export function FaqPage() {
+  return (
+    <InfoShell
+      eyebrow="Help & FAQs"
+      title="Frequently Asked Questions"
+      subtitle="Clear answers about Pawback QR tags, activation, privacy, and Pawback Health."
+    >
+      <div className="space-y-4">
+        {FAQ_ITEMS.map((item) => (
+          <details
+            key={item.q}
+            className="group rounded-2xl border-2 border-[#171717]/15 bg-[#F3EBD8]/70 p-4 open:bg-[#F3EBD8]"
+          >
+            <summary className="cursor-pointer list-none font-extrabold text-[#171717] flex items-center justify-between gap-3">
+              <span>{item.q}</span>
+              <span className="text-lg leading-none text-[#164E41] group-open:rotate-45 transition-transform">
+                +
+              </span>
+            </summary>
+            <p className="mt-2.5 text-sm leading-relaxed text-[#524E45]">{item.a}</p>
+          </details>
+        ))}
+      </div>
+      <div className="flex flex-wrap gap-4 pt-2 text-xs font-extrabold uppercase tracking-wider">
+        <Link to="/activate" className="text-[#0868C5] underline">
+          Tag Activation Help →
+        </Link>
+        <Link to="/how-it-works" className="text-[#164E41] underline">
+          How Pawback Works →
+        </Link>
+        <Link to="/products" className="text-[#C91C18] underline">
+          Shop QR Tags →
+        </Link>
+      </div>
+    </InfoShell>
+  )
+}

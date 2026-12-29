@@ -17,7 +17,7 @@ class UserRead(BaseModel):
 
     id: UUID
     full_name: str
-    email: EmailStr
+    email: str
     phone: str
     role: UserRole
     email_verified: bool

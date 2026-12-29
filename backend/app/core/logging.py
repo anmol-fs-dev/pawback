@@ -39,3 +39,6 @@ def configure_logging(debug: bool = False) -> None:
 
     logging.getLogger("uvicorn.access").setLevel(logging.INFO)
     logging.getLogger("sqlalchemy.engine").setLevel(logging.WARNING)
+    # Prevent verbose third-party debug dumps (image plugins, raw HTTP headers/cookies).
+    for noisy in ("PIL", "httpcore", "httpx", "urllib3", "watchfiles", "python_multipart"):
+        logging.getLogger(noisy).setLevel(logging.WARNING)

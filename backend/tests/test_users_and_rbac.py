@@ -102,3 +102,27 @@ def test_profile_update_resets_verification_on_contact_change(
     assert body["email_verified"] is False
     assert body["phone"] == "+919811122233"
     assert body["preferred_contact_method"] == "WHATSAPP"
+
+
+def test_user_read_serializes_anonymized_and_reserved_emails():
+    from datetime import UTC, datetime
+    from uuid import uuid4
+
+    from app.models.user import PreferredContactMethod
+    from app.schemas.user import AdminUserDetail
+
+    detail = AdminUserDetail(
+        id=uuid4(),
+        full_name="Deleted User",
+        email="deleted-00000000@anonymized.invalid",
+        phone="+0000000000",
+        role=UserRole.OWNER,
+        email_verified=False,
+        phone_verified=False,
+        is_active=False,
+        preferred_contact_method=PreferredContactMethod.EMAIL,
+        created_at=datetime.now(UTC),
+        updated_at=datetime.now(UTC),
+        failed_login_attempts=0,
+    )
+    assert detail.email == "deleted-00000000@anonymized.invalid"

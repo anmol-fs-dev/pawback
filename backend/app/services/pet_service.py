@@ -172,7 +172,11 @@ class PetService:
         if "weight_value" in updates and updates["weight_value"] is None:
             updates["weight_unit"] = None
             updates["weight_recorded_at"] = None
-        if updates.get("microchip_number") and not updates.get("microchip_status") and not pet.microchip_status:
+        if (
+            updates.get("microchip_number")
+            and not updates.get("microchip_status")
+            and not pet.microchip_status
+        ):
             updates["microchip_status"] = MicrochipStatus.YES.value
         for field_name, value in updates.items():
             setattr(pet, field_name, value)
